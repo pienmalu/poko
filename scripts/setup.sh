@@ -22,10 +22,11 @@ fi
 vendor/speech --version
 
 # 2. モデルを取ってくる（Haas-ja-v1.0 の Q8_0 が 0.66 GB、Silero VAD が 1 MB）。
-#    置き場所は speech.cpp の既定のフォルダ（~/Library/Caches/speech.cpp/models。SPEECH_MODEL_DIR があればそこ）。
-#    ほかのアプリやコマンドから speech.cpp を使うときも、同じモデルをそのまま使える。
+#    置き場所は Mogu などとも共有する ~/models/speech.cpp（SPEECH_MODEL_DIR で変えられる）。
+#    speech.cpp の既定のフォルダ（~/Library/Caches）は macOS の掃除で消されることがあるので使わない。
 # 3. アプリが読む名前で、models/ にリンクを張る。speech pull は取ってきたファイルの場所を出力する。
-mkdir -p models
+export SPEECH_MODEL_DIR="${SPEECH_MODEL_DIR:-$HOME/models/speech.cpp}"
+mkdir -p models "$SPEECH_MODEL_DIR"
 ln -sf "$(vendor/speech pull haas-ja-v1.0:q8_0)" models/haas-ja-v1.0-q8_0.gguf
 ln -sf "$(vendor/speech pull silero-vad)" models/silero-vad.gguf
 

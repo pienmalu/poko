@@ -135,17 +135,18 @@ Poko の辞書はこれに渡す。
 
 ## モデルの置き場所
 
-モデルは speech.cpp の既定のフォルダ `~/Library/Caches/speech.cpp/models` に置く。
+モデルは `~/models/speech.cpp` に置く。
 環境変数 `SPEECH_MODEL_DIR` があれば、そのフォルダに置く。
+speech.cpp の既定のフォルダ（`~/Library/Caches`）は macOS の掃除で消されることがあるので使わない。
 Poko のほかに speech.cpp を使うアプリやコマンドも、同じモデルを取り直さずに使える。
 
 ```bash
-speech asr haas-ja-v1.0 voice.wav   # ほかの場所から使う例
+SPEECH_MODEL_DIR=~/models/speech.cpp speech asr haas-ja-v1.0 voice.wav   # ほかの場所から使う例
 ```
 
 Poko はリポジトリの `models/` に張ったリンクを通して、このファイルを読む。
 リンクは `setup.sh` が張る。
-`~/Library/Caches` の中身が消えたときは、`setup.sh` を実行し直す。
+リンクが切れたときは、`setup.sh` を実行し直す。
 
 ## 許可をやり直す
 
