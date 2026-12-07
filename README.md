@@ -61,7 +61,7 @@ Dock に残すには起動中に Dock のアイコンを右クリックし、オ
 |---|---|---|---|
 | Mac の中の Gemma 4（既定） | Mac 内（テキストは外部に出ない） | 1 秒ほど | `./scripts/setup.sh` でダウンロードされる |
 | Claude | Anthropic にテキストを送信 | 3〜5 秒 | Claude Code（`claude`）にサブスクリプションでログインしておく |
-| ChatGPT | OpenAI にテキストを送信 | 4〜5 秒 | Codex（`codex`）に `codex login` で ChatGPT アカウントでログインしておく |
+| ChatGPT | OpenAI にテキストを送信 | 4〜5 秒 | Codex（`codex`）は `codex login` を実行し、ChatGPT アカウントでログインしておく |
 
 - Gemma は常駐させない。キーを押して離した時点で読み込みを始め（1〜4 秒）、話している間に準備する。
   2 分間使わなければ停止し、メモリ（約 5 GB）を解放する。

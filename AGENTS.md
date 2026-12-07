@@ -8,7 +8,7 @@
 - 固有名詞の辞書（speech.cpp の `--keywords` や推敲の用語集）は追加しない。関係のない語まで置き換わるため（「クラウド」→ Claude）
 - モデルは `~/models/speech.cpp`（`SPEECH_MODEL_DIR` で変更可能）に配置し、Mogu などほかの用途と共有する。speech.cpp の既定フォルダ（`~/Library/Caches`）は macOS の掃除で消されるため使わない。リポジトリの `models/` には `setup.sh` が張るリンクだけを置く
 - 音声は Mac の外に送信しない。テキストを送信するのは推敲（メニュー → 推敲）で Claude か ChatGPT を選んだときだけで、既定は Mac 内の Gemma。推敲は毎回行う。外部に送信する選択肢はメニュー名に送信先を明記する
-- サブスクリプションはログイン済みの公式 CLI（`claude -p`、`codex exec`）を1回ごとに起動して使い、アプリは API キーもトークンも持たない。環境変数の API キーも CLI には渡さない（`SubscriptionLLM.environment`）。`SubscriptionLLM.complete` の `model`・`effort`・`onSession` と `environment(from:executable:)` は `LLM.swift` を一緒にコンパイルして使う別のビルド向けに公開している。Poko 自身が使っていなくても閉じたり名前を変えたりしない。CLI のパスはログインシェルから取得する（Dock から開いたアプリには PATH が渡らないため）
+- サブスクリプションはログイン済みの公式 CLI（`claude -p`、`codex exec`）を1回ごとに起動して使い、アプリは API キーもトークンも持たない。環境変数の API キーも CLI には渡さない（`SubscriptionLLM.environment`）。`SubscriptionLLM.complete` の `model`・`effort`・`onSession` と `environment(from:executable:)` は `LLM.swift` を一緒にコンパイルして使う別のビルド向けに公開している。Poko 自身が使っていなくても非公開にしたり名前を変えたりしない。CLI のパスはログインシェルから取得する（Dock から開いたアプリには PATH が渡らないため）
 - 推敲用の Gemma（llama-server）は常駐させない。押して離した時点（ショートカットでないと決まった時点）で起動し、2 分間使わなければ停止する。llama.cpp やモデルがなくても認識と貼り付けは従来どおり動くようにし、推敲が失敗したら元の文を貼り付ける
 - `Sources/Poko/LLM.swift` は別のアプリにも組み込んで使う。Poko のほかのファイルに依存させず、Poko 固有の処理も書かない
 - 必要な許可はアクセシビリティとマイクの2つだけ。通知センターなど、許可を増やす機能は追加しない
