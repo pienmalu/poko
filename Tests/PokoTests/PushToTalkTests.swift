@@ -1,51 +1,65 @@
 import XCTest
 
 final class PushToTalkTests: XCTestCase {
-    func testHoldAndReleaseTranscribes() {
+    func testPressStartsAndPressAgainTranscribes() {
         var flow = PushToTalk()
-        XCTAssertEqual(flow.handle(.keyDown(at: 10)), .start)
-        XCTAssertEqual(flow.handle(.keyUp(at: 12)), .finish)
+        XCTAssertEqual(flow.handle(.keyDown), .start)
+        XCTAssertEqual(flow.handle(.keyUp), .confirm, "離しても録り続ける")
+        XCTAssertEqual(flow.state, .recording)
+        XCTAssertNil(flow.handle(.keyDown))
+        XCTAssertEqual(flow.handle(.keyUp), .finish)
         XCTAssertEqual(flow.state, .transcribing)
         XCTAssertNil(flow.handle(.finished))
         XCTAssertEqual(flow.state, .idle)
     }
 
-    func testQuickTapIsDiscarded() {
+    func testShortcutOnFirstPressIsDiscarded() {
         var flow = PushToTalk()
-        _ = flow.handle(.keyDown(at: 10))
-        XCTAssertEqual(flow.handle(.keyUp(at: 10.1)), .cancel)
-        XCTAssertEqual(flow.state, .idle)
-    }
-
-    func testShortcutWhileHoldingIsDiscarded() {
-        var flow = PushToTalk()
-        _ = flow.handle(.keyDown(at: 10))
+        _ = flow.handle(.keyDown)
         XCTAssertEqual(flow.handle(.otherInput), .cancel)
-        XCTAssertNil(flow.handle(.keyUp(at: 12)), "離したときには、もう何もしない")
+        XCTAssertNil(flow.handle(.keyUp), "離したときには、もう何もしない")
         XCTAssertEqual(flow.state, .idle)
     }
 
-    func testTimeLimitTranscribesWithoutWaitingForRelease() {
+    /// 録っている間に右⌘+C などを使っても止めない。
+    func testShortcutWhileRecordingKeepsRecording() {
         var flow = PushToTalk()
-        _ = flow.handle(.keyDown(at: 10))
+        _ = flow.handle(.keyDown)
+        _ = flow.handle(.keyUp)
+        _ = flow.handle(.keyDown)
+        XCTAssertNil(flow.handle(.otherInput))
+        XCTAssertNil(flow.handle(.keyUp))
+        XCTAssertEqual(flow.state, .recording)
+        _ = flow.handle(.keyDown)
+        XCTAssertEqual(flow.handle(.keyUp), .finish)
+    }
+
+    func testTimeLimitTranscribesWithoutWaitingForPress() {
+        var flow = PushToTalk()
+        _ = flow.handle(.keyDown)
+        _ = flow.handle(.keyUp)
         XCTAssertEqual(flow.handle(.timeLimit), .finish)
-        XCTAssertNil(flow.handle(.keyUp(at: 200)), "上限で認識を始めた後に離しても、二度は認識しない")
+        XCTAssertNil(flow.handle(.keyDown), "上限で認識を始めた後に押しても、二度は認識しない")
+        XCTAssertNil(flow.handle(.keyUp))
         XCTAssertEqual(flow.state, .transcribing)
     }
 
     func testPressWhileTranscribingIsIgnored() {
         var flow = PushToTalk()
-        _ = flow.handle(.keyDown(at: 10))
-        _ = flow.handle(.keyUp(at: 11))
-        XCTAssertNil(flow.handle(.keyDown(at: 11.2)))
+        _ = flow.handle(.keyDown)
+        _ = flow.handle(.keyUp)
+        _ = flow.handle(.keyDown)
+        _ = flow.handle(.keyUp)
+        XCTAssertNil(flow.handle(.keyDown))
         XCTAssertNil(flow.handle(.otherInput))
+        XCTAssertNil(flow.handle(.keyUp))
         XCTAssertEqual(flow.state, .transcribing)
     }
 
     func testOtherInputWhileIdleDoesNothing() {
         var flow = PushToTalk()
         XCTAssertNil(flow.handle(.otherInput))
-        XCTAssertNil(flow.handle(.keyUp(at: 1)))
+        XCTAssertNil(flow.handle(.keyUp))
         XCTAssertNil(flow.handle(.timeLimit))
         XCTAssertEqual(flow.state, .idle)
     }
@@ -72,43 +86,33 @@ final class TranscriptTests: XCTestCase {
 
 final class IconMotionTests: XCTestCase {
     /// 待っている形に戻ったら、描き直しを止められる（電池を使い続けない）。
-    func testSettlesAfterTranscribing() {
+    func testSettlesAfterPasting() {
         var motion = IconMotion()
-        motion.set(.transcribing, at: 0)
+        motion.set(.busy, at: 0)
         var time = 0.0
         for _ in 0..<30 { _ = motion.advance(by: 1.0 / 60, at: time); time += 1.0 / 60 }
         motion.set(.idle, at: time, pop: true)
-        var moving = true
-        var frames = 0
-        while moving && frames < 600 {
-            moving = motion.advance(by: 1.0 / 60, at: time)
-            time += 1.0 / 60
-            frames += 1
-        }
-        XCTAssertFalse(moving)
-        XCTAssertLessThan(frames, 120, "2 秒以内に止まる")
+        XCTAssertLessThan(Self.framesUntilStill(&motion, from: time), 120, "2 秒以内に止まる")
         for (height, rest) in zip(motion.heights, IconMotion.rest) {
             XCTAssertEqual(height, rest, accuracy: 0.05)
         }
     }
 
-    func testRecordingFollowsTheVoice() {
-        var quiet = IconMotion()
-        var loud = IconMotion()
-        quiet.set(.recording, at: 0)
-        loud.set(.recording, at: 0)
-        var time = 0.0
-        for frame in 0..<30 {
-            if frame % 6 == 0 {  // マイクからは 0.1 秒ごとに届く
-                quiet.hear(0)
-                loud.hear(1)
-            }
-            _ = quiet.advance(by: 1.0 / 60, at: time)
-            _ = loud.advance(by: 1.0 / 60, at: time)
+    /// 録っている間、メニューバーのアイコンは点に縮んだら止まる（声の動きは帯だけが見せる）。
+    func testBusyStopsMoving() {
+        var motion = IconMotion()
+        motion.set(.busy, at: 0)
+        XCTAssertLessThan(Self.framesUntilStill(&motion, from: 0), 120)
+        XCTAssertEqual(motion.heights.max()!, IconMotion.dot, accuracy: 0.05)
+    }
+
+    private static func framesUntilStill(_ motion: inout IconMotion, from start: Double) -> Int {
+        var time = start
+        var frames = 0
+        while motion.advance(by: 1.0 / 60, at: time) && frames < 600 {
             time += 1.0 / 60
+            frames += 1
         }
-        XCTAssertEqual(quiet.heights.max()!, IconMotion.dot, accuracy: 0.1, "黙っていれば点のまま")
-        XCTAssertGreaterThan(loud.heights[2], 9, "声を出せば真ん中が伸びる")
-        XCTAssertLessThanOrEqual(loud.heights.max()!, IconDrawing.size.height)
+        return frames
     }
 }

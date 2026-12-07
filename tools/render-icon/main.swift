@@ -3,15 +3,13 @@ import AppKit
 
 struct Row { let title: String; let frames: [(heights: [CGFloat], mode: IconMode)] }
 
-func simulate(_ title: String, count: Int = 12, every: Double = 1.0 / 15, setup: (inout IconMotion) -> Void,
-              level: (Double) -> Float = { _ in 0 }) -> Row {
+func simulate(_ title: String, count: Int = 12, every: Double = 1.0 / 15, setup: (inout IconMotion) -> Void) -> Row {
     var motion = IconMotion()
     var time = 0.0
     setup(&motion)
     var frames: [(heights: [CGFloat], mode: IconMode)] = []
     var next = 0.0
     while frames.count < count {
-        if Int(time * 60) % 6 == 0 { motion.hear(level(time)) }  // 本物のマイクと同じく、およそ 0.1 秒ごとに届く
         _ = motion.advance(by: 1.0 / 60, at: time)
         time += 1.0 / 60
         if time >= next { frames.append((motion.heights, motion.mode)); next += every }
@@ -19,17 +17,12 @@ func simulate(_ title: String, count: Int = 12, every: Double = 1.0 / 15, setup:
     return Row(title: title, frames: frames)
 }
 
-let speech: (Double) -> Float = { t in  // 話し声らしく、音節ごとに上下する大きさ
-    Float(max(0, min(1, 0.55 + 0.35 * sin(t * 9) * sin(t * 2.3 + 1) + 0.1 * sin(t * 23))))
-}
 let rows = [
     simulate("idle", count: 1, setup: { $0.set(.idle, at: 0) }),
     simulate("unready", count: 1, setup: { $0.set(.unready, at: 0) }),
-    simulate("press: rest → listening (silent)", setup: { $0.set(.recording, at: 0) }),
-    simulate("recording: speaking", setup: { $0.set(.recording, at: 0) }, level: speech),
-    simulate("transcribing", setup: { $0.set(.transcribing, at: 0) }),
+    simulate("press: rest → busy", setup: { $0.set(.busy, at: 0) }),
     simulate("done: pop → rest", every: 1.0 / 30, setup: { m in
-        m.set(.transcribing, at: 0); for i in 0..<20 { _ = m.advance(by: 1.0 / 60, at: Double(i) / 60) }
+        m.set(.busy, at: 0); for i in 0..<20 { _ = m.advance(by: 1.0 / 60, at: Double(i) / 60) }
         m.set(.idle, at: 0, pop: true)
     }),
     simulate("error", setup: { $0.set(.error, at: 0) }),

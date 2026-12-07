@@ -23,7 +23,7 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>キーを押している間だけ、話した言葉を文字にするために使います。音声は Mac の外に送りません。</string>
+    <string>キーを押してから、もう一度押すまでの間だけ、話した言葉を文字にするために使います。音声は Mac の外に送りません。</string>
     <key>PokoHome</key>
     <string>__POKO_HOME__</string>
 </dict>

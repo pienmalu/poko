@@ -5,7 +5,7 @@ struct EngineFiles {
     let speech: URL
     let model: URL
     let vad: URL
-    /// 推敲に使う llama.cpp と Gemma 4。`setup.sh --llm` で取ってくる。なくても認識はできる。
+    /// 推敲に使う llama.cpp と Gemma 4。なくても認識と貼り付けはできる（推敲せずに貼る）。
     let llamaServer: URL
     let gemma: URL
 
@@ -35,8 +35,9 @@ struct EngineFiles {
 /// 1回の録音につき `speech asr` を1つ動かす。
 ///
 /// 押した時点で起動し、録りながら標準入力へ 16 kHz・16 bit の音を流す。speech.cpp は Silero VAD で
-/// 話している区間を見つけるたびに、その区間を Haas で認識して1行書く。離したら標準入力を閉じ、
-/// 最後の区間の結果を待つだけなので、長く話しても離してからの待ち時間は短い。
+/// 話している区間を見つけるたびに、その区間を Haas で認識して1行書く。止めたら標準入力を閉じ、
+/// 最後の区間の結果を待つだけなので、長く話しても止めてからの待ち時間は短い。
+/// 区間の行は書かれるたびに `onLine` で渡す（録っている間に、話した文を見せるため）。
 /// 書き込みと `writeFailed` は `writer` の直列キューの中でだけ触るので、どのスレッドから使ってもよい。
 final class Transcription: @unchecked Sendable {
     struct Failure: LocalizedError {
@@ -45,13 +46,8 @@ final class Transcription: @unchecked Sendable {
     }
 
     static let sampleRate = 16000
-    /// 離してから結果が出るまでの上限。3 分の音声でも普通は数秒で終わる。
+    /// 止めてから結果が出るまでの上限。3 分の音声でも普通は数秒で終わる。
     static let timeout: TimeInterval = 60
-    /// 辞書をどれだけ強く効かせるか（speech.cpp の `--keywords-alpha`。speech.cpp の既定も 2）。
-    /// 50 語ほどの辞書と普段の文を合成音声で試すと、3 では 15 文に 1 つほどが辞書の語に化け、
-    /// 2 では 100 文に 1 つほどだった。辞書の語が正しく出る数は、2 と 3 でほぼ同じだった。
-    /// 数語だけの辞書では、2 だと取りこぼしが少しある。4 では辞書にない所まで辞書の語に変わった。
-    static let keywordsAlpha = 2.0
 
     private let process = Process()
     private let input = Pipe()
@@ -60,8 +56,8 @@ final class Transcription: @unchecked Sendable {
     private let output: Task<Data, Never>
     private let errors: Task<Data, Never>
 
-    /// `keywords` は辞書（`Vocabulary.keywords`）。nil なら辞書なしで認識する。
-    init(files: EngineFiles, keywords: String? = nil) throws {
+    /// `onLine` は区間を1つ認識するたびに、読み取りのスレッドから呼ばれる。
+    init(files: EngineFiles, onLine: @escaping @Sendable (String) -> Void = { _ in }) throws {
         if let missing = files.missing() { throw Failure(message: missing) }
         let output = Pipe()
         let errors = Pipe()
@@ -70,16 +66,13 @@ final class Transcription: @unchecked Sendable {
             "asr", files.model.path,
             "--vad", files.vad.path,
             "--rate", String(Self.sampleRate),
+            "-",
         ]
-        if let keywords {
-            process.arguments! += ["--keywords", keywords, "--keywords-alpha", String(Self.keywordsAlpha)]
-        }
-        process.arguments!.append("-")
         process.standardInput = input
         process.standardOutput = output
         process.standardError = errors
         // 結果とログは起動直後から読み続ける（読まずにいるとパイプが詰まり、speech が止まるため）。
-        self.output = Task { await Self.readAll(output.fileHandleForReading) }
+        self.output = Task { await Self.readLines(output.fileHandleForReading, onLine: onLine) }
         self.errors = Task { await Self.readAll(errors.fileHandleForReading) }
         do {
             try process.run()
@@ -183,6 +176,28 @@ final class Transcription: @unchecked Sendable {
         log.components(separatedBy: .newlines)
             .last { $0.hasPrefix("speech:") }
             .map { String($0.dropFirst("speech:".count)).trimmingCharacters(in: .whitespaces) }
+    }
+
+    /// 終わりまで読みながら、1行そろうたびに `onLine` へ渡す。読んだものは全部返す。
+    private static func readLines(_ handle: FileHandle, onLine: @escaping @Sendable (String) -> Void) async -> Data {
+        await withCheckedContinuation { done in
+            DispatchQueue.global().async {
+                var all = Data()
+                var pending = Data()
+                while true {
+                    let chunk = handle.availableData
+                    if chunk.isEmpty { break }
+                    all += chunk
+                    pending += chunk
+                    while let end = pending.firstIndex(of: UInt8(ascii: "\n")) {
+                        let line = String(decoding: pending[pending.startIndex..<end], as: UTF8.self)
+                        pending.removeSubrange(pending.startIndex...end)
+                        if !line.trimmingCharacters(in: .whitespaces).isEmpty { onLine(line) }
+                    }
+                }
+                done.resume(returning: all)
+            }
+        }
     }
 
     private static func readAll(_ handle: FileHandle) async -> Data {

@@ -1,15 +1,13 @@
 import Foundation
 
-/// 認識した文の推敲（フィラーと言い直しを消し、句読点を整える）をどこでするか。メニューで選ぶ。
+/// 認識した文の推敲（フィラーと言い直しを消し、句読点を整える）をどこでするか。メニューで選ぶ。推敲は毎回する。
 enum PolishMode: String, CaseIterable {
-    case off
     case local
     case claude
     case chatgpt
 
-    var provider: LLMProvider? {
+    var provider: LLMProvider {
         switch self {
-        case .off: nil
         case .local: .local
         case .claude: .claude
         case .chatgpt: .chatgpt
@@ -18,17 +16,16 @@ enum PolishMode: String, CaseIterable {
 
     var label: String {
         switch self {
-        case .off: "しない"
         case .local: "Mac の中の Gemma 4"
-        case .claude: "Claude（文字と辞書を Anthropic に送る）"
-        case .chatgpt: "ChatGPT（文字と辞書を OpenAI に送る）"
+        case .claude: "Claude（文字を Anthropic に送る）"
+        case .chatgpt: "ChatGPT（文字を OpenAI に送る）"
         }
     }
 
     static let settingKey = "polishMode"
-    /// 既定は「しない」。Mac の中で推敲するには、setup.sh --llm で約 5 GB を取ってくる必要があるため。
+    /// 既定は Mac の中の Gemma 4（文字を外に出さない）。
     static var current: PolishMode {
-        get { UserDefaults.standard.string(forKey: settingKey).flatMap(PolishMode.init) ?? .off }
+        get { UserDefaults.standard.string(forKey: settingKey).flatMap(PolishMode.init) ?? .local }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: settingKey) }
     }
 }
@@ -42,19 +39,6 @@ enum PolishPrompt {
     - 句読点を整える。言いたいことと事実は変えず、足さない。語尾の文体はそのまま。
     - 前置きや説明、引用符は書かない。
     """
-
-    /// 辞書があれば、用語集として指示に足す。認識が同じ読みの別の字で書いた語（鷲尾 → 鷲生 など）を直させる。
-    static func system(glossary: String?) -> String {
-        guard let glossary else { return system }
-        return system + """
-
-        - <glossary> の語は、その書き方にする。同じ読みの語が別の字や仮名で書かれていたら、この書き方に直す。\
-        （ ）の中は読み。用語集にない語は変えない。
-        <glossary>
-        \(glossary)
-        </glossary>
-        """
-    }
 
     static func user(_ text: String) -> String {
         "<transcript>\(text)</transcript>"
@@ -97,7 +81,7 @@ final class Polisher {
 
     var mode: PolishMode { PolishMode.current }
 
-    /// 話し始めて少ししたら呼ぶ。Gemma を使うなら、話している間に読み込んでおく。
+    /// 話し始めたら呼ぶ。Gemma を使うなら、話している間に読み込んでおく。
     func prepare() {
         if mode == .local { local.prepare() }
     }
@@ -105,18 +89,17 @@ final class Polisher {
     /// 足りないものがあれば、その説明を返す（Gemma を選んだのにモデルがない、など）。
     func problem() -> String? {
         switch mode {
-        case .off: return nil
         case .local:
-            return local.missing().map { "\($0)。推敲には scripts/setup.sh --llm が必要です" }
+            return local.missing().map { "\($0)。推敲には scripts/setup.sh が必要です" }
         case .claude, .chatgpt:
-            return SubscriptionLLM.locate(mode.provider!) == nil ? "\(mode == .claude ? "claude" : "codex") が見つかりません" : nil
+            return SubscriptionLLM.locate(mode.provider) == nil ? "\(mode == .claude ? "claude" : "codex") が見つかりません" : nil
         }
     }
 
-    /// 推敲した文と、元の文を使ったならその理由を返す。`glossary` は辞書（`Vocabulary.glossary`）。
-    func polish(_ text: String, glossary: String? = nil) async -> (text: String, note: String?) {
-        let system = PolishPrompt.system(glossary: glossary)
-        guard let provider = mode.provider else { return (text, nil) }
+    /// 推敲した文と、元の文を使ったならその理由を返す。
+    func polish(_ text: String) async -> (text: String, note: String?) {
+        let system = PolishPrompt.system
+        let provider = mode.provider
         if let problem = problem() { return (text, "推敲せずに貼りました（\(problem)）") }
         do {
             let output: String

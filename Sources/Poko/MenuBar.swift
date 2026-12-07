@@ -8,7 +8,6 @@ final class MenuBar: NSObject, NSMenuDelegate {
         var copyLast: () -> Void
         var copyRaw: () -> Void
         var choosePolish: (PolishMode) -> Void
-        var openWindow: (Activity.Pane) -> Void
         var allowAccessibility: () -> Void
         var allowMicrophone: () -> Void
     }
@@ -20,7 +19,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     var lastText: String? { didSet { if lastText != oldValue { refreshMenu() } } }
     /// 推敲する前の文。
     var lastRaw: String? { didSet { if lastRaw != oldValue { refreshMenu() } } }
-    var polish: PolishMode = .off { didSet { if polish != oldValue { refreshMenu() } } }
+    var polish: PolishMode = .local { didSet { if polish != oldValue { refreshMenu() } } }
     var needsAccessibility = false { didSet { if needsAccessibility != oldValue { refreshMenu() } } }
     var needsMicrophone = false { didSet { if needsMicrophone != oldValue { refreshMenu() } } }
 
@@ -69,10 +68,6 @@ final class MenuBar: NSObject, NSMenuDelegate {
 
     var mode: IconMode { motion.mode }
 
-    func hear(_ level: Float) {
-        motion.hear(level)
-    }
-
     private var now: TimeInterval { Date().timeIntervalSince(clock) }
 
     private func animate() {
@@ -102,7 +97,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
 
     private func refreshMenu() {
         menu.removeAllItems()
-        menu.addItem(disabled(status.isEmpty ? "\(key.label) を押しながら話す" : status))
+        menu.addItem(disabled(status.isEmpty ? "\(key.label) を押して話す" : status))
 
         if needsAccessibility {
             menu.addItem(button("アクセシビリティを許可…") { [actions] in actions.allowAccessibility() })
@@ -142,9 +137,6 @@ final class MenuBar: NSObject, NSMenuDelegate {
             menu.addItem(raw)
         }
 
-        menu.addItem(.separator())
-        menu.addItem(button("履歴を開く") { [actions] in actions.openWindow(.history) })
-        menu.addItem(button("辞書を開く") { [actions] in actions.openWindow(.dictionary) })
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Poko を終了", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }

@@ -1,6 +1,6 @@
 import AppKit
 
-/// 押しながら話すキー。修飾キー単独の押し離しを見るので、Carbon のホットキーではなくイベントの監視を使う。
+/// 押して話し始め、もう一度押して止めるキー。修飾キー単独の押し離しを見るので、Carbon のホットキーではなくイベントの監視を使う。
 enum TriggerKey: String, CaseIterable {
     case rightCommand
     case fn
@@ -37,7 +37,7 @@ final class HotKey {
     private var monitors: [Any] = []
     private var isDown = false
 
-    /// クリックは見ない（押しながらクリックで入力欄を選んで話す、という使い方を捨てないため）。
+    /// クリックは見ない（押しながらクリックで入力欄を選ぶ、という使い方を捨てないため）。
     private static let watched: NSEvent.EventTypeMask = [.flagsChanged, .keyDown]
 
     init(key: TriggerKey, onEvent: @escaping (PushToTalk.Event) -> Void) {
@@ -72,7 +72,7 @@ final class HotKey {
             let down = key.isDown(event.modifierFlags)
             guard down != isDown else { return }
             isDown = down
-            onEvent(down ? .keyDown(at: event.timestamp) : .keyUp(at: event.timestamp))
+            onEvent(down ? .keyDown : .keyUp)
         } else if isDown {
             onEvent(.otherInput)  // 押している間の別のキーは、ショートカットの一部
         }

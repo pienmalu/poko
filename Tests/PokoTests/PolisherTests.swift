@@ -3,7 +3,7 @@ import XCTest
 /// 推敲が失敗しても文を失わないこと。Polisher を通して確かめる。
 @MainActor
 final class PolisherTests: XCTestCase {
-    private var saved: PolishMode = .off
+    private var saved: PolishMode = .local
 
     override func setUp() async throws {
         saved = PolishMode.current
@@ -23,14 +23,6 @@ final class PolisherTests: XCTestCase {
         )
     }
 
-    func testOffReturnsTextAsIs() async {
-        PolishMode.current = .off
-        let polisher = Polisher(files: files(server: "/nonexistent/llama-server", model: "/nonexistent/gemma.gguf"))
-        let result = await polisher.polish("えー、はい")
-        XCTAssertEqual(result.text, "えー、はい")
-        XCTAssertNil(result.note)
-    }
-
     /// llama.cpp やモデルがなければ、元の文と理由を返す。
     func testMissingFilesKeepOriginal() async {
         PolishMode.current = .local
@@ -38,7 +30,7 @@ final class PolisherTests: XCTestCase {
         XCTAssertNotNil(polisher.problem())
         let result = await polisher.polish("えー、はい")
         XCTAssertEqual(result.text, "えー、はい")
-        XCTAssertTrue(result.note?.contains("setup.sh --llm") ?? false, result.note ?? "")
+        XCTAssertTrue(result.note?.contains("setup.sh") ?? false, result.note ?? "")
     }
 
     /// llama-server がすぐ終わってしまっても、元の文と理由を返す。
@@ -58,7 +50,7 @@ final class PolisherTests: XCTestCase {
         PolishMode.current = .local
         let polisher = Polisher(files: .locate())
         defer { polisher.stop() }
-        polisher.prepare()  // 押して 0.3 秒経ったときと同じ
+        polisher.prepare()  // 押して離したときと同じ
         let raw = "えーっと、あの、明日は、まあ、10時に行きます"
         let result = await polisher.polish(raw)
         print("Polisher: \(result.text) / \(result.note ?? "理由なし")")

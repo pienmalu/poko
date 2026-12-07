@@ -2,7 +2,6 @@ import XCTest
 
 /// 本物の speech.cpp を動かすテスト。POKO_TEST_WAV に 16 kHz・16 bit・モノラルの WAV を渡したときだけ走る。
 /// 例: POKO_HOME=$PWD POKO_TEST_WAV=voice.wav ./scripts/test.sh
-/// POKO_TEST_KEYWORDS に辞書のファイル（1行に「書き方=読み」）を渡すと、辞書を付けて認識する。
 final class TranscriptionTests: XCTestCase {
     func testStreamsAudioAndReturnsText() async throws {
         let environment = ProcessInfo.processInfo.environment
@@ -10,10 +9,8 @@ final class TranscriptionTests: XCTestCase {
             throw XCTSkip("POKO_TEST_WAV がないので飛ばす")
         }
         let pcm = try Self.samples(ofWAV: URL(fileURLWithPath: path))
-        let keywords = try environment["POKO_TEST_KEYWORDS"].map {
-            Vocabulary.keywords(Vocabulary.parse(try String(contentsOfFile: $0, encoding: .utf8)))
-        } ?? nil
-        let session = try Transcription(files: .locate(), keywords: keywords)
+        let lines = Lines()
+        let session = try Transcription(files: .locate()) { lines.append($0) }
         // 0.1 秒ずつ、録っているときと同じように流す（待たずに）。
         let step = Transcription.sampleRate / 10 * 2
         var offset = pcm.startIndex
@@ -26,6 +23,7 @@ final class TranscriptionTests: XCTestCase {
         let text = try await session.finish()
         print("離してから \(String(format: "%.3f", Date().timeIntervalSince(started))) 秒: \(text)")
         XCTAssertFalse(text.isEmpty)
+        XCTAssertEqual(Transcript.join(lines.all), text, "途中で渡した行をつなぐと、最後の文と同じになる")
     }
 
     func testCancelStopsTheProcess() throws {
@@ -62,4 +60,12 @@ final class TranscriptionTests: XCTestCase {
             XCTAssertTrue(error.localizedDescription.contains("setup.sh"))
         }
     }
+}
+
+/// 読み取りのスレッドから届く行をためる。
+private final class Lines: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lines: [String] = []
+    func append(_ line: String) { lock.withLock { lines.append(line) } }
+    var all: [String] { lock.withLock { lines } }
 }
