@@ -62,6 +62,7 @@ final class Transcription: @unchecked Sendable {
         let output = Pipe()
         let errors = Pipe()
         process.executableURL = files.speech
+        // 固有名詞の辞書（`--keywords`）は、関係のない語まで置き換わったので外した。
         process.arguments = [
             "asr", files.model.path,
             "--vad", files.vad.path,
